@@ -1,0 +1,7 @@
+[
+  {"id":"r1","name":"Pizza Palace","cuisine":"Italian","rating":4.7,"delivery_time":"25-35 min","image":""},
+  {"id":"r2","name":"Bombay Kitchen","cuisine":"Indian","rating":4.8,"delivery_time":"30-40 min","image":""},
+  {"id":"r3","name":"Golden Dragon","cuisine":"Chinese","rating":4.5,"delivery_time":"20-30 min","image":""},
+  {"id":"r4","name":"Tokyo Table","cuisine":"Japanese","rating":4.6,"delivery_time":"35-45 min","image":""},
+  {"id":"r5","name":"Casa Taco","cuisine":"Mexican","rating":4.4,"delivery_time":"20-25 min","image":""}
+]

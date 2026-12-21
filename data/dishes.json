@@ -1,0 +1,9 @@
+[
+  {"id":"d1","restaurant_id":"r1","name":"Margherita Pizza","description":"Tomato, mozzarella and basil","category":"Pizza","price":12.99,"vegetarian":1,"calories":780},
+  {"id":"d2","restaurant_id":"r1","name":"Pepperoni Pizza","description":"Pepperoni and mozzarella","category":"Pizza","price":15.99,"vegetarian":0,"calories":920},
+  {"id":"d3","restaurant_id":"r2","name":"Paneer Butter Masala","description":"Paneer in creamy tomato gravy","category":"Curry","price":14.50,"vegetarian":1,"calories":650},
+  {"id":"d4","restaurant_id":"r2","name":"Chicken Biryani","description":"Spiced basmati rice and chicken","category":"Rice","price":16.99,"vegetarian":0,"calories":850},
+  {"id":"d5","restaurant_id":"r3","name":"Vegetable Noodles","description":"Noodles with seasonal vegetables","category":"Noodles","price":11.50,"vegetarian":1,"calories":480},
+  {"id":"d6","restaurant_id":"r4","name":"Vegetable Sushi","description":"Eight-piece vegetable sushi roll","category":"Sushi","price":13.99,"vegetarian":1,"calories":420},
+  {"id":"d7","restaurant_id":"r5","name":"Bean Burrito","description":"Beans, rice, cheese and salsa","category":"Burrito","price":10.99,"vegetarian":1,"calories":560}
+]

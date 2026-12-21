@@ -1,0 +1,7 @@
+{
+  "restaurant_search": ["restaurant", "restaurants", "cuisine", "where"],
+  "dish_search": ["menu", "dish", "dishes", "food", "eat"],
+  "dietary_search": ["vegetarian", "vegan", "veg"],
+  "order": ["order", "buy", "place"],
+  "help": ["help", "what can"]
+}
