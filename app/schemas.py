@@ -2,7 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-DietType = Literal["veg", "jain", "eggetarian", "nonveg"]
+DietType = Literal["veg", "vegetarian", "jain", "eggetarian", "nonveg"]
 
 
 class EvalTokenRequest(BaseModel):

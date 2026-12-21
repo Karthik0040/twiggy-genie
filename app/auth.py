@@ -7,7 +7,7 @@ import sqlite3
 import uuid
 
 from app.db import db_session
-from app.guardrails import get_city_coords, normalize_allergens, normalize_city
+from app.guardrails import get_city_coords, normalize_allergens, normalize_city, normalize_diet
 
 
 def hash_password(password: str) -> str:
@@ -95,7 +95,7 @@ def create_user_with_token(
                 canonical_city,
                 user_lat,
                 user_lng,
-                diet,
+                normalize_diet(diet),
                 json.dumps(norm_allergens),
                 int(budget),
                 now_iso,
@@ -182,7 +182,7 @@ def update_user_profile(
                 city,
                 lat_val,
                 lng_val,
-                str(updates["diet"]) if updates.get("diet") is not None else str(row["diet"]),
+                normalize_diet(str(updates["diet"])) if updates.get("diet") is not None else str(row["diet"]),
                 allergens_json,
                 int(updates["budget"]) if updates.get("budget") is not None else int(row["budget"]),
                 user_id,

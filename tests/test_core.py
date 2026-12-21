@@ -3,7 +3,11 @@ import shutil
 import tempfile
 import time
 import unittest
+from unittest.mock import AsyncMock
 
+import httpx
+
+from app.agent import _call_llm, _compact_tool_result
 from app.auth import create_user_with_token, get_user_by_token, update_user_profile
 from app.commerce import (
     CommerceError,
@@ -17,6 +21,7 @@ from app.commerce import (
 )
 from app.db import db_session, init_db
 from app.guardrails import is_affirmative_confirmation, sanitize_description
+from app.schemas import EvalTokenRequest
 
 
 class TwiggyCoreTests(unittest.TestCase):
@@ -110,6 +115,80 @@ class TwiggyCoreTests(unittest.TestCase):
         updated: dict[str, object] = get_user_by_token(self.tok_veg, db_path=self.db_path) or {}
         with self.assertRaises(CommerceError):
             preview_order(updated, db_path=self.db_path)
+
+    def test_eval_token_accepts_and_normalizes_vegetarian_diet(self) -> None:
+        profile = EvalTokenRequest(diet="vegetarian", city="Bengaluru")
+        _, user = create_user_with_token(
+            "vegetarian@test.local",
+            "pass1234",
+            "Vegetarian",
+            "Indiranagar",
+            profile.city,
+            profile.diet,
+            [],
+            profile.budget,
+            db_path=self.db_path,
+        )
+        self.assertEqual(user["diet"], "veg")
+        updated_user = update_user_profile(str(user["id"]), {"diet": "vegetarian"}, db_path=self.db_path)
+        self.assertEqual(updated_user["diet"], "veg")
+        with self.assertRaises(CommerceError):
+            add_to_cart(updated_user, "D0002", db_path=self.db_path)
+
+
+class AgentCompactionTests(unittest.TestCase):
+    def test_compacted_search_and_menu_omit_descriptions(self) -> None:
+        restaurants = [
+            {"id": f"R{i}", "name": f"Restaurant {i}", "description": "untrusted description"}
+            for i in range(10)
+        ]
+        compact_search = _compact_tool_result(
+            "search_restaurants",
+            {"restaurants": restaurants, "total_matches": 10},
+        )
+        self.assertEqual(len(compact_search["restaurants"]), 8)
+        self.assertNotIn("description", compact_search["restaurants"][0])
+
+        compact_menu = _compact_tool_result(
+            "get_menu",
+            {
+                "restaurant_id": "R1",
+                "name": "Restaurant 1",
+                "description": "untrusted description",
+                "dishes": [
+                    {"id": "D1", "safe_for_user": True, "name": "Soup"},
+                    {"id": "D2", "safe_for_user": False, "name": "Dish", "blocked_reasons": ["allergen"]},
+                ],
+            },
+        )
+        self.assertEqual([dish["id"] for dish in compact_menu["safe_dishes"]], ["D1"])
+        self.assertEqual(compact_menu["blocked_count"], 1)
+        self.assertNotIn("description", compact_menu)
+
+
+class LLMRetryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_retries_once_after_rate_limit_or_service_unavailable(self) -> None:
+        request = httpx.Request("POST", "https://example.test/chat/completions")
+        for status_code in (429, 503):
+            with self.subTest(status_code=status_code):
+                throttled = httpx.Response(status_code, headers={"retry-after": "0"}, request=request)
+                succeeded = httpx.Response(
+                    200,
+                    json={
+                        "choices": [{"message": {"content": "ok"}}],
+                        "usage": {"prompt_tokens": 12, "completion_tokens": 3},
+                    },
+                    request=request,
+                )
+                client = AsyncMock()
+                client.post.side_effect = [throttled, succeeded]
+
+                message, prompt_tokens, completion_tokens = await _call_llm(client, [], [])
+
+                self.assertEqual(client.post.await_count, 2)
+                self.assertEqual(message["content"], "ok")
+                self.assertEqual(prompt_tokens, 12)
+                self.assertEqual(completion_tokens, 3)
 
 
 if __name__ == "__main__":

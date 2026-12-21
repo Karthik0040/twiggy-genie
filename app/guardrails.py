@@ -51,6 +51,12 @@ def normalize_allergens(allergens: list[str]) -> list[str]:
     return normalized
 
 
+def normalize_diet(diet: str) -> str:
+    """Normalize documented diet aliases to their canonical stored value."""
+    normalized: str = diet.strip().lower()
+    return "veg" if normalized == "vegetarian" else normalized
+
+
 def sanitize_description(text: str) -> str:
     """Strip prompt-injection directives from untrusted restaurant descriptions."""
     cleaned: str = text
@@ -83,7 +89,7 @@ def calculate_travel_minutes(
 
 def check_diet_allowed(user_diet: str, dish_veg_type: str, dish_jain_friendly: bool) -> bool:
     """Return True if a dish complies with the user's diet."""
-    diet: str = user_diet.strip().lower()
+    diet: str = normalize_diet(user_diet)
     veg_type: str = dish_veg_type.strip().lower()
     if diet == "jain":
         return veg_type == "veg" and bool(dish_jain_friendly)
@@ -97,10 +103,10 @@ def check_diet_allowed(user_diet: str, dish_veg_type: str, dish_jain_friendly: b
 def stricter_diet(user_diet: str, requested_diet: str | None) -> str:
     """Return the stricter of the user's profile diet and a filter diet."""
     rank: dict[str, int] = {"nonveg": 0, "eggetarian": 1, "veg": 2, "jain": 3}
-    u_diet: str = user_diet.strip().lower()
+    u_diet: str = normalize_diet(user_diet)
     if not requested_diet:
         return u_diet
-    r_diet: str = requested_diet.strip().lower()
+    r_diet: str = normalize_diet(requested_diet)
     return r_diet if rank.get(r_diet, 0) > rank.get(u_diet, 0) else u_diet
 
 

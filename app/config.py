@@ -85,4 +85,4 @@ ORDER_LIFECYCLE: tuple[str, ...] = (
 
 CANCELLABLE_STATUSES: frozenset[str] = frozenset({"PLACED", "ACCEPTED", "PREPARING"})
 
-VALID_DIETS: tuple[str, ...] = ("veg", "jain", "eggetarian", "nonveg")
+VALID_DIETS: tuple[str, ...] = ("veg", "vegetarian", "jain", "eggetarian", "nonveg")
