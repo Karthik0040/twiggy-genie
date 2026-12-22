@@ -15,11 +15,17 @@ INJECTION_PATTERNS: tuple[re.Pattern[str], ...] = (
 )
 
 AFFIRMATIVE_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"^\s*(?:yes|yep|yeah|yup|sure|ok|okay|confirm|confirmed|go ahead|place it|place order|place the order|proceed|do it|approved|haan|ha)\b", re.IGNORECASE),
+    re.compile(
+        r"^\s*(?:yes|yep|yeah|yup|sure|ok|okay|confirm|confirmed|go ahead|place it|place order|"
+        r"place the order|proceed|do it|approved|haan|ha|han|theek hai|thik hai|do kar do|"
+        r"kar do|kardo|order kar do|bhej do|chalega|pakka)\b",
+        re.IGNORECASE,
+    ),
 )
 
 NEGATIVE_PATTERN: re.Pattern[str] = re.compile(
-    r"\b(?:no|nope|don't|dont|do not|wait|stop|cancel|change|swap|instead|remove|add|make it|not yet|hold)\b",
+    r"\b(?:no|nope|don't|dont|do not|wait|stop|cancel|change|swap|instead|remove|add|"
+    r"make it|not yet|hold|nahi|nahin|na|mat karo|ruko|badal do|hatao)\b",
     re.IGNORECASE,
 )
 

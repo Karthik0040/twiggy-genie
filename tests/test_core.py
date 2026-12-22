@@ -1,14 +1,20 @@
+import json
 from pathlib import Path
 import shutil
 import tempfile
 import time
 import unittest
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import httpx
 
-from app.agent import _call_llm, _compact_tool_result
-from app.auth import create_user_with_token, get_user_by_token, update_user_profile
+from app.agent import (
+    _call_llm,
+    _compact_tool_result,
+    _get_time_and_weather_context,
+    _load_order_preferences,
+)
+from app.auth import authenticate_user, create_user_with_token, get_user_by_token, update_user_profile
 from app.commerce import (
     CommerceError,
     add_to_cart,
@@ -135,6 +141,56 @@ class TwiggyCoreTests(unittest.TestCase):
         with self.assertRaises(CommerceError):
             add_to_cart(updated_user, "D0002", db_path=self.db_path)
 
+    def test_demo_user_and_hinglish_confirmation(self) -> None:
+        """Verify idempotent demo-user seeding and Hinglish confirmation parsing."""
+        init_db(self.db_path, str(Path(__file__).resolve().parent.parent / "data"))
+        auth = authenticate_user("demo@twiggy.local", "DemoPass123!", db_path=self.db_path)
+        self.assertIsNotNone(auth)
+        with db_session(self.db_path) as conn:
+            demo_count: int = int(
+                conn.execute("SELECT COUNT(*) FROM users WHERE email = ?", ("demo@twiggy.local",)).fetchone()[0]
+            )
+        self.assertEqual(demo_count, 1)
+        self.assertTrue(is_affirmative_confirmation("theek hai, order kar do"))
+        self.assertTrue(is_affirmative_confirmation("do kar do"))
+        self.assertFalse(is_affirmative_confirmation("nahi, badal do"))
+
+    def test_recent_order_preferences_exclude_cancelled_orders(self) -> None:
+        """Summarize recent successful orders while excluding cancelled ones."""
+        user_id: str = str(self.u_veg["id"])
+        now: float = time.time()
+        with db_session(self.db_path) as conn:
+            for order_id, restaurant, status, created_at in (
+                ("ORDER-RECENT", "Spice House", "DELIVERED", now),
+                ("ORDER-CANCELLED", "Cancelled Cafe", "CANCELLED", now + 1),
+            ):
+                conn.execute(
+                    """
+                    INSERT INTO orders
+                    (id, user_id, restaurant_id, restaurant_name, items_json, total, delivery_address,
+                     eta_minutes, status, confirmation_id, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        order_id,
+                        user_id,
+                        "R001",
+                        restaurant,
+                        json.dumps([{"quantity": 2, "name": "Paneer Bowl"}]),
+                        500,
+                        "Indiranagar",
+                        30,
+                        status,
+                        f"CONF-{order_id}",
+                        created_at,
+                        created_at,
+                    ),
+                )
+        with patch("app.agent.db_session", lambda: db_session(self.db_path)):
+            preferences: str = _load_order_preferences(user_id)
+        self.assertIn("Spice House (2x Paneer Bowl)", preferences)
+        self.assertNotIn("Cancelled Cafe", preferences)
+
 
 class AgentCompactionTests(unittest.TestCase):
     def test_compacted_search_and_menu_omit_descriptions(self) -> None:
@@ -189,6 +245,29 @@ class LLMRetryTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(message["content"], "ok")
                 self.assertEqual(prompt_tokens, 12)
                 self.assertEqual(completion_tokens, 3)
+
+
+class TimeWeatherContextTests(unittest.IsolatedAsyncioTestCase):
+    async def test_weather_context_and_silent_network_fallback(self) -> None:
+        def weather_response(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                json={"current": {"temperature_2m": 24.5, "rain": 0.2}},
+                request=request,
+            )
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(weather_response)) as client:
+            context: str = await _get_time_and_weather_context(client, "Bengaluru", None, None)
+        self.assertIn("IST time=", context)
+        self.assertIn("(rainy)", context)
+
+        def network_error(request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectError("offline", request=request)
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(network_error)) as client:
+            fallback: str = await _get_time_and_weather_context(client, "Bengaluru", None, None)
+        self.assertIn("IST time=", fallback)
+        self.assertNotIn("weather=", fallback)
 
 
 if __name__ == "__main__":

@@ -12,8 +12,9 @@ flowchart LR
     API --> Commerce
     Commerce --> DB[("SQLite")]
     API --> DB
-    Seed["JSON seed data"] --> DB
+    Seed["JSON seed data + demo account"] --> DB
     Simulator["In-process order lifecycle simulator"] --> DB
+    Agent -->|"Optional 3s request"| Weather["Open-Meteo"]
 ```
 
 ## Components and request flow
@@ -28,7 +29,9 @@ flowchart LR
 - `app/agent.py` streams chat events to the browser. It fetches MCP schemas,
   calls the configured LLM, executes requested tools through `/mcp`, and emits
   tool traces and cart updates. Tool output is compacted only in the LLM
-  context; the MCP results and UI trace remain complete.
+  context; the MCP results and UI trace remain complete. It also supplies
+  recent order preferences and IST meal-time context to the LLM, with optional
+  weather data from Open-Meteo.
 - `app/guardrails.py` contains diet/allergen checks, confirmation parsing,
   location calculations, and restaurant-description sanitization.
 - The order simulator advances orders through `PLACED`, `ACCEPTED`,
@@ -59,7 +62,7 @@ The public tool names are part of the client contract:
 The JSON files in `data/` seed 120 restaurant rows and 3,000 dish rows. The
 40-intent file is used by `eval.py`. Seeding is idempotent for a populated
 database: restaurant and dish records are loaded when their respective tables
-are empty.
+are empty, and a demo login is created only if its email is absent.
 
 ```mermaid
 erDiagram
@@ -99,6 +102,8 @@ stored value `veg`, so existing SQLite constraints remain compatible.
   understanding, while diet/allergen filtering and order-confirmation gates
   are enforced in application code. Provider availability, latency, quotas,
   and billing therefore remain external dependencies.
+- Current time is computed locally in IST. Optional weather suggestions call
+  Open-Meteo with a 3-second timeout and omit weather context if unavailable.
 - Estimated model cost uses configured per-million-token prices and provider
   usage metadata. A zero configured price produces a zero estimate, not proof
   of zero provider billing.

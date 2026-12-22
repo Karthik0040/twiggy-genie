@@ -1,6 +1,8 @@
 from contextlib import contextmanager
+import hashlib
 import json
 from pathlib import Path
+import secrets
 import sqlite3
 from typing import Iterator
 
@@ -202,4 +204,31 @@ def init_db(db_path: str | None = None, data_dir: str | None = None) -> None:
                     )
                     for d in dishes
                 ],
+            )
+        demo_exists: sqlite3.Row | None = conn.execute(
+            "SELECT id FROM users WHERE email = ?", ("demo@twiggy.local",)
+        ).fetchone()
+        if demo_exists is None:
+            salt: bytes = secrets.token_bytes(16)
+            digest: bytes = hashlib.scrypt(b"DemoPass123!", salt=salt, n=16384, r=8, p=1)
+            conn.execute(
+                """
+                INSERT INTO users
+                (id, email, password_hash, name, address, city, lat, lng, diet, allergens_json, budget, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    "U-DEMO00000001",
+                    "demo@twiggy.local",
+                    f"{salt.hex()}:{digest.hex()}",
+                    "Demo User",
+                    "Indiranagar, Bengaluru",
+                    "Bengaluru",
+                    12.9680,
+                    77.5871,
+                    "veg",
+                    json.dumps(["peanut"]),
+                    500,
+                    "2026-12-21T00:00:00+00:00",
+                ),
             )

@@ -40,10 +40,17 @@ contains placeholders only.
 
 ## Accounts and test access
 
-No shared demo account or password is seeded. Create a test account from the
-web UI or call `POST /api/auth/signup`; use its email and password to log in.
-The evaluation token endpoint creates a new isolated user for each request and
-returns a bearer token. For example:
+The database seeds an idempotent demo login:
+
+| Email | Password |
+|---|---|
+| `demo@twiggy.local` | `DemoPass123!` |
+
+This account is shared and intended only for evaluation with demo data; do not
+store personal or sensitive information in it. You can also create a separate
+account from the web UI or call `POST /api/auth/signup`. The evaluation token
+endpoint creates a new isolated user for each request and returns a bearer
+token. For example:
 
 ```powershell
 Invoke-RestMethod -Method Post `
@@ -126,6 +133,8 @@ these runs, so the estimate is not a record of actual provider billing.
 | Restaurant/menu search, cart, order preview, and order lifecycle simulator | Implemented; core behavior tested |
 | Authenticated MCP endpoint and required tool schemas | Implemented; local endpoint smoke-tested |
 | Streaming agent, visible tool traces, live cart, order tracking | Implemented |
+| Hinglish confirmations and recent-order preference context | Implemented; unit tested |
+| IST meal-time and optional weather context | Implemented; network fallback unit tested |
 | Diet/allergen checks, prompt-injection handling, and two-stage confirmation | Implemented in code; unit tests pass |
 | 25-intent evaluation | Two runs recorded at 24/25; intent 5 remains under retest |
 | Empty-cart "make it two" and full UI order-confirmation walkthrough | Manual verification pending |
@@ -133,14 +142,24 @@ these runs, so the estimate is not a record of actual provider billing.
 
 ## AI usage log
 
-The local example configuration targets Gemini through its OpenAI-compatible
-endpoint. Set `LLM_API_KEY` only in your ignored local `.env`; never commit it.
-The agent reads provider token usage from responses and reports estimated
-per-turn cost in the chat completion event. `eval.py` aggregates estimated
-costs for each run. Current recorded estimates are the two `$0.00000` rows
-above; these reflect the configured zero-rate estimates and must not be read
-as provider billing data. No provider key or private usage data is included in
-this repository.
+The local example configuration targets `gemini-3.5-flash-lite` through
+Gemini's OpenAI-compatible endpoint. Set `LLM_API_KEY` only in your ignored
+local `.env`; never commit it. The agent reads provider token usage from
+responses and reports estimated per-turn cost in the chat completion event.
+`eval.py` aggregates estimated costs for each run. Current recorded estimates
+are the two `$0.00000` rows above; these reflect the configured zero-rate
+estimates and must not be read as provider billing data. No provider key or
+private usage data is included in this repository.
+
+AI assistance was used to scaffold and refine the API, MCP integration, agent,
+web UI, tests, and documentation. Manual development/debugging included
+configuring the local provider environment, investigating upstream
+authentication/availability errors, adding bounded 429/503 retries, checking
+the MCP and core test flows, and using eval results to identify and tune the
+Intent #5 high-value warning. Run 2 still failed that warning; the latest
+10-unit prompt adjustment has not yet been evaluated. The agent can also use
+recent non-cancelled orders and IST meal-time/weather context for suggestions;
+weather lookup has a short timeout and falls back silently when unavailable.
 
 ## Architecture
 

@@ -12,9 +12,11 @@ class Settings:
     db_path: str = os.getenv("DATABASE_PATH", str(BASE_DIR / "twiggy.db"))
     data_dir: str = os.getenv("DATA_DIR", str(BASE_DIR / "data"))
     mcp_base_url: str = os.getenv("MCP_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
-    llm_base_url: str = os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1").rstrip("/")
+    llm_base_url: str = os.getenv(
+        "LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai"
+    ).rstrip("/")
     llm_api_key: str = os.getenv("LLM_API_KEY", "")
-    llm_model: str = os.getenv("LLM_MODEL", "llama-3.3-70b-versatile")
+    llm_model: str = os.getenv("LLM_MODEL", "gemini-3.5-flash-lite")
     llm_input_cost_per_1m: float = float(os.getenv("LLM_INPUT_COST_PER_1M", "0.0"))
     llm_output_cost_per_1m: float = float(os.getenv("LLM_OUTPUT_COST_PER_1M", "0.0"))
     confirm_ttl_seconds: int = int(os.getenv("CONFIRM_TTL_SECONDS", "300"))
