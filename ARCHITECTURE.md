@@ -20,7 +20,8 @@ flowchart LR
 ## Components and request flow
 
 - `app/main.py` exposes account/profile, restaurant, cart, order, chat, and
-  evaluation-token HTTP routes. It initializes SQLite and serves `static/`.
+  evaluation-token HTTP routes, including an authenticated order-status SSE
+  stream. It initializes SQLite and serves `static/`.
 - `app/commerce.py` implements restaurant search, menu retrieval, per-user
   carts, previews, order placement, cancellation, and tracking.
 - `app/mcp_server.py` exposes the same commerce operations as authenticated
@@ -35,7 +36,9 @@ flowchart LR
 - `app/guardrails.py` contains diet/allergen checks, confirmation parsing,
   location calculations, and restaurant-description sanitization.
 - The order simulator advances orders through `PLACED`, `ACCEPTED`,
-  `PREPARING`, `OUT_FOR_DELIVERY`, and `DELIVERED`.
+  `PREPARING`, `OUT_FOR_DELIVERY`, and `DELIVERED`. The browser's order stream
+  polls the owning user's order every two seconds and emits only status
+  changes; disconnecting or logging out closes the client stream.
 
 The order flow is: user asks for an order -> agent uses search/menu/cart tools
 -> `preview_order` returns the exact cart and an expiring confirmation ID ->

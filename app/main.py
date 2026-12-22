@@ -1,5 +1,7 @@
 from collections.abc import AsyncIterator
+import asyncio
 from contextlib import asynccontextmanager
+import json
 import os
 from pathlib import Path
 import sqlite3
@@ -293,6 +295,50 @@ def api_track_order(order_id: str, user: dict[str, object] = Depends(require_use
         return track_order(user, order_id)
     except CommerceError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/api/orders/{order_id}/stream")
+async def api_stream_order(
+    order_id: str,
+    request: Request,
+    user: dict[str, object] = Depends(require_user),
+) -> StreamingResponse:
+    """Stream order status transitions over SSE until delivered or cancelled."""
+    try:
+        initial: dict[str, object] = track_order(user, order_id)
+    except CommerceError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    async def event_generator() -> AsyncIterator[str]:
+        last_status: str = ""
+        current: dict[str, object] = initial
+        for _ in range(90):
+            if await request.is_disconnected():
+                break
+            status: str = str(current["status"])
+            if status != last_status:
+                last_status = status
+                payload: dict[str, object] = {
+                    "order_id": current["order_id"],
+                    "restaurant_name": current["restaurant_name"],
+                    "status": status,
+                    "eta_minutes": current["eta_minutes"],
+                    "total": current["total"],
+                }
+                yield f"event: order_status\ndata: {json.dumps(payload)}\n\n"
+                if status in ("DELIVERED", "CANCELLED"):
+                    break
+            await asyncio.sleep(2.0)
+            try:
+                current = track_order(user, order_id)
+            except CommerceError:
+                break
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/api/orders/{order_id}/cancel")

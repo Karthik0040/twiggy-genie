@@ -12,14 +12,18 @@
   .auth-box input, .auth-box select, .side input, .side select { width: 100%; box-sizing: border-box; margin: 6px 0 12px; padding: 8px 10px; border: 1px solid #d4d4d8; border-radius: 6px; }
   button { padding: 8px 14px; border: 0; border-radius: 6px; background: #ea580c; color: #fff; font-weight: 600; cursor: pointer; }
   button.secondary { background: #e4e4e7; color: #18181b; }
+  button.listening { background: #dc2626; color: #fff; }
   .layout { display: grid; grid-template-columns: 1fr 340px; gap: 16px; max-width: 1240px; margin: 16px auto; padding: 0 16px; height: calc(100vh - 88px); }
   .panel { background: #fff; border-radius: 10px; border: 1px solid #e4e4e7; display: flex; flex-direction: column; overflow: hidden; }
   .messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
   .msg { padding: 10px 12px; border-radius: 8px; max-width: 82%; white-space: pre-wrap; }
   .msg.user { align-self: flex-end; background: #ea580c; color: #fff; }
   .msg.assistant { align-self: flex-start; background: #f4f4f5; }
+  .msg.status { align-self: center; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; font-size: 12px; font-weight: 600; }
   .trace { font-size: 12px; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 6px; padding: 8px; max-width: 86%; white-space: pre-wrap; }
-  .composer { display: flex; gap: 8px; padding: 12px; border-top: 1px solid #e4e4e7; }
+  .quick-bar { display: flex; gap: 8px; padding: 8px 12px 0; border-top: 1px solid #e4e4e7; flex-wrap: wrap; }
+  .quick-bar button { font-size: 12px; padding: 5px 10px; }
+  .composer { display: flex; gap: 8px; padding: 10px 12px 12px; }
   .composer input { flex: 1; padding: 10px; border: 1px solid #d4d4d8; border-radius: 6px; }
   .side { padding: 14px; overflow-y: auto; gap: 14px; }
   .card { border: 1px solid #e4e4e7; border-radius: 8px; padding: 10px; }
@@ -68,8 +72,14 @@
 <main id="app-view" class="layout hidden">
   <section class="panel">
     <div id="messages" class="messages"></div>
+    <div class="quick-bar">
+      <button type="button" class="secondary" onclick="quickPrompt('Suggest something good for right now based on the time and weather')">Suggest for right now</button>
+      <button type="button" class="secondary" onclick="quickPrompt('Order my usual')">Order my usual</button>
+      <button type="button" class="secondary" id="voice-toggle" onclick="toggleVoiceReply()">Voice Reply: Off</button>
+    </div>
     <form class="composer" onsubmit="sendMessage(event)">
       <input id="chat-input" placeholder="Try: order something spicy under 300 in 30 min, no peanuts" required>
+      <button type="button" class="secondary" id="mic-btn" onclick="toggleMic()" title="Voice input">Mic</button>
       <button type="submit" id="send-btn">Send</button>
     </form>
   </section>
@@ -110,9 +120,84 @@
 let isSignup = false;
 let token = localStorage.getItem("twiggy_token") || "";
 let pollTimer = null;
+let voiceReplyEnabled = false;
+let recognition = null;
+const activeOrderStreams = new Map();
 
 function headers() {
   return { "Content-Type": "application/json", "Authorization": "Bearer " + token };
+}
+
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function renderFormattedText(el, text) {
+  el.innerHTML = escapeHtml(text).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+}
+
+function toggleVoiceReply() {
+  voiceReplyEnabled = !voiceReplyEnabled;
+  document.getElementById("voice-toggle").textContent = "Voice Reply: " + (voiceReplyEnabled ? "On" : "Off");
+  if (!voiceReplyEnabled && "speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
+}
+
+function speakText(text) {
+  if (!voiceReplyEnabled || !("speechSynthesis" in window) || !text) return;
+  window.speechSynthesis.cancel();
+  const clean = text.replace(/\*\*/g, "");
+  const utterance = new SpeechSynthesisUtterance(clean);
+  utterance.lang = "en-IN";
+  window.speechSynthesis.speak(utterance);
+}
+
+function toggleMic() {
+  const SpeechRecognitionApi = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognitionApi) {
+    appendBubble("msg status", "Voice input is not supported in this browser. Use Chrome or Edge.");
+    return;
+  }
+  const button = document.getElementById("mic-btn");
+  if (recognition) {
+    recognition.stop();
+    recognition = null;
+    button.classList.remove("listening");
+    button.textContent = "Mic";
+    return;
+  }
+  recognition = new SpeechRecognitionApi();
+  recognition.lang = "en-IN";
+  recognition.interimResults = false;
+  button.classList.add("listening");
+  button.textContent = "Listening...";
+  recognition.onresult = event => {
+    const transcript = event.results[0][0].transcript;
+    document.getElementById("chat-input").value = transcript;
+    document.getElementById("send-btn").click();
+  };
+  recognition.onerror = () => {
+    button.classList.remove("listening");
+    button.textContent = "Mic";
+    recognition = null;
+  };
+  recognition.onend = () => {
+    button.classList.remove("listening");
+    button.textContent = "Mic";
+    recognition = null;
+  };
+  recognition.start();
+}
+
+function quickPrompt(text) {
+  document.getElementById("chat-input").value = text;
+  document.getElementById("send-btn").click();
 }
 
 function toggleAuthMode() {
@@ -158,20 +243,76 @@ async function logout() {
   }
   token = "";
   localStorage.removeItem("twiggy_token");
+  activeOrderStreams.forEach(controller => controller.abort());
+  activeOrderStreams.clear();
   if (pollTimer) clearInterval(pollTimer);
   document.getElementById("app-view").classList.add("hidden");
   document.getElementById("hdr-actions").classList.add("hidden");
   document.getElementById("auth-view").classList.remove("hidden");
 }
 
-function appendBubble(cls, text) {
+function appendBubble(cls, text, formatBold = false) {
   const box = document.getElementById("messages");
   const el = document.createElement("div");
   el.className = cls;
-  el.textContent = text;
+  if (formatBold) {
+    renderFormattedText(el, text);
+  } else {
+    el.textContent = text;
+  }
   box.appendChild(el);
   box.scrollTop = box.scrollHeight;
   return el;
+}
+
+async function streamOrderStatus(orderId) {
+  if (!orderId || activeOrderStreams.has(orderId)) return;
+  const controller = new AbortController();
+  activeOrderStreams.set(orderId, controller);
+  try {
+    const res = await fetch("/api/orders/" + encodeURIComponent(orderId) + "/stream", {
+      headers: headers(),
+      signal: controller.signal
+    });
+    if (!res.ok || !res.body) {
+      appendBubble("msg status", "Live order tracking is unavailable right now.");
+      return;
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      buffer += decoder.decode(chunk.value, { stream: true });
+      const frames = buffer.split("\n\n");
+      buffer = frames.pop() || "";
+      frames.forEach(frame => {
+        let eventName = "";
+        let dataString = "";
+        frame.split("\n").forEach(line => {
+          if (line.startsWith("event: ")) eventName = line.slice(7).trim();
+          if (line.startsWith("data: ")) dataString = line.slice(6);
+        });
+        if (eventName === "order_status" && dataString) {
+          const data = JSON.parse(dataString);
+          appendBubble(
+            "msg status",
+            "Live Update · " + data.order_id + " (" + data.restaurant_name + "): " + data.status
+          );
+          refreshOrders();
+        }
+      });
+    }
+  } catch (error) {
+    if (!error || error.name !== "AbortError") {
+      appendBubble("msg status", "Live order tracking connection was interrupted.");
+    }
+  } finally {
+    if (activeOrderStreams.get(orderId) === controller) {
+      activeOrderStreams.delete(orderId);
+    }
+  }
 }
 
 function renderCart(cart) {
@@ -295,7 +436,7 @@ async function loadHistory() {
       const summary = r.tool_calls.map(t => (t.is_error ? "ERR " : "OK ") + t.name + "(" + JSON.stringify(t.args) + ")").join("\n");
       appendBubble("trace", summary);
     }
-    appendBubble("msg " + r.role, r.content);
+    appendBubble("msg " + r.role, r.content, r.role === "assistant");
   });
 }
 
@@ -322,6 +463,7 @@ async function sendMessage(event) {
   document.getElementById("send-btn").disabled = true;
   appendBubble("msg user", text);
   const assistantEl = appendBubble("msg assistant", "");
+  let rawAssistantText = "";
   const res = await fetch("/api/chat", {
     method: "POST",
     headers: headers(),
@@ -348,12 +490,17 @@ async function sendMessage(event) {
       if (ev === "tool_result") {
         const el = appendBubble("trace", (data.is_error ? "ERR " : "OK ") + data.name + "(" + JSON.stringify(data.args) + ")");
         document.getElementById("messages").insertBefore(el, assistantEl);
+        if (data.name === "place_order" && !data.is_error && data.result && data.result.order_id) {
+          streamOrderStatus(data.result.order_id);
+        }
       } else if (ev === "token") {
-        assistantEl.textContent += data.text;
+        rawAssistantText += data.text;
+        renderFormattedText(assistantEl, rawAssistantText);
       } else if (ev === "cart_update") {
         renderCart(data);
       } else if (ev === "done") {
         refreshOrders();
+        speakText(data.text || rawAssistantText);
       }
     });
   }

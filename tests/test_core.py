@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 import httpx
+from fastapi.testclient import TestClient
 
 from app.agent import (
     _call_llm,
@@ -15,6 +16,7 @@ from app.agent import (
     _load_order_preferences,
 )
 from app.auth import authenticate_user, create_user_with_token, get_user_by_token, update_user_profile
+from app.main import app, require_user
 from app.commerce import (
     CommerceError,
     add_to_cart,
@@ -268,6 +270,38 @@ class TimeWeatherContextTests(unittest.IsolatedAsyncioTestCase):
             fallback: str = await _get_time_and_weather_context(client, "Bengaluru", None, None)
         self.assertIn("IST time=", fallback)
         self.assertNotIn("weather=", fallback)
+
+
+class OrderStatusStreamTests(unittest.TestCase):
+    def test_streams_order_status_changes_until_terminal_status(self) -> None:
+        user: dict[str, object] = {"id": "U-STREAM"}
+        statuses: list[dict[str, object]] = [
+            {
+                "order_id": "ORD-STREAM",
+                "restaurant_name": "Test Kitchen",
+                "status": status,
+                "eta_minutes": 20,
+                "total": 400,
+            }
+            for status in ("PLACED", "ACCEPTED", "DELIVERED")
+        ]
+        app.dependency_overrides[require_user] = lambda: user
+        try:
+            with patch("app.main.init_db"), patch("app.main.track_order", side_effect=statuses) as track:
+                with TestClient(app) as client:
+                    response = client.get(
+                        "/api/orders/ORD-STREAM/stream",
+                        headers={"Authorization": "Bearer test-token"},
+                    )
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(response.headers["content-type"].startswith("text/event-stream"))
+            self.assertEqual(response.text.count("event: order_status"), 3)
+            self.assertIn('"status": "PLACED"', response.text)
+            self.assertIn('"status": "ACCEPTED"', response.text)
+            self.assertIn('"status": "DELIVERED"', response.text)
+            self.assertEqual(track.call_count, 3)
+        finally:
+            app.dependency_overrides.pop(require_user, None)
 
 
 if __name__ == "__main__":

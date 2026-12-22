@@ -73,7 +73,8 @@ The main HTTP routes are:
 - `GET /api/cart`, `POST /api/cart/items`, `DELETE /api/cart`,
   `DELETE /api/cart/items/{dish_id}`
 - `POST /api/orders/preview`, `POST /api/orders`, `GET /api/orders`,
-  `GET /api/orders/{order_id}`, `POST /api/orders/{order_id}/cancel`
+  `GET /api/orders/{order_id}`, `GET /api/orders/{order_id}/stream`,
+  `POST /api/orders/{order_id}/cancel`
 - `POST /api/chat` streams assistant text, tool traces, cart updates, and
   completion metadata using Server-Sent Events.
 - `POST /api/eval/token` provisions an isolated test user.
@@ -84,6 +85,12 @@ The MCP tool names are `search_restaurants`, `get_menu`, `add_to_cart`,
 Input and output schemas are exposed through `tools/list`. `place_order`
 requires an unexpired `confirmation_id` from `preview_order`; orders above
 INR 2,000 require a second explicit confirmation.
+
+The web UI also supports Web Speech API voice input (Chrome/Edge on HTTPS or
+localhost), an optional spoken assistant reply, "Suggest for right now" and
+"Order my usual" quick prompts, and safe bold formatting in assistant replies.
+After a successful `place_order`, it opens the authenticated order-status SSE
+stream; the bearer token is sent in the Authorization header, never in the URL.
 
 ## Tests and evaluation
 
@@ -135,6 +142,7 @@ these runs, so the estimate is not a record of actual provider billing.
 | Streaming agent, visible tool traces, live cart, order tracking | Implemented |
 | Hinglish confirmations and recent-order preference context | Implemented; unit tested |
 | IST meal-time and optional weather context | Implemented; network fallback unit tested |
+| Voice input/output, quick suggestions, safe bold rendering, live order-status SSE | Implemented; UI and SSE endpoint tested; mic/speech hardware behavior needs device check |
 | Diet/allergen checks, prompt-injection handling, and two-stage confirmation | Implemented in code; unit tests pass |
 | 25-intent evaluation | Two runs recorded at 24/25; intent 5 remains under retest |
 | Empty-cart "make it two" and full UI order-confirmation walkthrough | Manual verification pending |
