@@ -122,6 +122,29 @@ def _load_order_preferences(user_id: str) -> str:
     return "Past orders: " + "; ".join(parts) + "."
 
 
+def _load_pending_confirmation(user_id: str) -> str:
+    """Return the latest unexpired, unused confirmation ID for this user."""
+    with db_session() as conn:
+        row = conn.execute(
+            """
+            SELECT id, total, requires_high_value_confirm, confirm_stage
+            FROM order_confirmations
+            WHERE user_id = ? AND used = 0 AND expires_at > ?
+            ORDER BY created_at DESC LIMIT 1
+            """,
+            (user_id, time.time()),
+        ).fetchone()
+    if row is None:
+        return ""
+    return (
+        f"Pending order preview: confirmation_id={row['id']}, total={row['total']} INR, "
+        f"requires_high_value_confirm={bool(row['requires_high_value_confirm'])}, "
+        f"confirm_stage={int(row['confirm_stage'])}. "
+        "If the user confirms with yes, call place_order directly with this confirmation_id; "
+        "do NOT call preview_order again."
+    )
+
+
 async def _get_time_and_weather_context(
     client: httpx.AsyncClient,
     city: str,
@@ -405,8 +428,12 @@ async def run_genie_stream(
         f"allergens={user['allergens']}, default_budget={user['budget']} INR, "
         f"delivery_address={user['address']}."
     )
+    pending_confirm: str = _load_pending_confirmation(user_id)
+    system_content: str = f"{SYSTEM_PROMPT}\n{profile_summary}"
+    if pending_confirm:
+        system_content = f"{system_content}\n{pending_confirm}"
     messages: list[dict[str, object]] = [
-        {"role": "system", "content": f"{SYSTEM_PROMPT}\n{profile_summary}"},
+        {"role": "system", "content": system_content},
         *history,
         {"role": "user", "content": message},
     ]

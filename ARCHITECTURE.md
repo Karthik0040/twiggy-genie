@@ -45,7 +45,9 @@ The order flow is: user asks for an order -> agent uses search/menu/cart tools
 the agent presents the preview and waits for confirmation -> `place_order`
 validates the ID and user/cart state -> the simulator updates order status.
 Orders above INR 2,000 require a second explicit confirmation, enforced by the
-commerce layer and agent flow.
+commerce layer and agent flow. On each turn, the agent reloads the user's
+latest unexpired, unused preview into trusted system context so a later
+confirmation can reuse its ID without creating a replacement preview.
 
 ## MCP tools
 

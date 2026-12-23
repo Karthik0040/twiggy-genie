@@ -14,6 +14,7 @@ from app.agent import (
     _compact_tool_result,
     _get_time_and_weather_context,
     _load_order_preferences,
+    _load_pending_confirmation,
 )
 from app.auth import authenticate_user, create_user_with_token, get_user_by_token, update_user_profile
 from app.main import app, require_user
@@ -192,6 +193,35 @@ class TwiggyCoreTests(unittest.TestCase):
             preferences: str = _load_order_preferences(user_id)
         self.assertIn("Spice House (2x Paneer Bowl)", preferences)
         self.assertNotIn("Cancelled Cafe", preferences)
+
+    def test_pending_confirmation_context_excludes_used_and_expired_previews(self) -> None:
+        """Expose a valid preview for the owner and omit previews after use or expiry."""
+        add_to_cart(self.u_veg, "D0001", db_path=self.db_path)
+        preview = preview_order(self.u_veg, db_path=self.db_path)
+        confirmation_id: str = str(preview["confirmation_id"])
+        user_id: str = str(self.u_veg["id"])
+        with patch("app.agent.db_session", lambda: db_session(self.db_path)):
+            pending: str = _load_pending_confirmation(user_id)
+        self.assertIn(f"confirmation_id={confirmation_id}", pending)
+        self.assertIn("call place_order directly", pending)
+        self.assertIn("confirm_stage=0", pending)
+        with patch("app.agent.db_session", lambda: db_session(self.db_path)):
+            self.assertEqual(_load_pending_confirmation(str(self.u_jain["id"])), "")
+
+        with db_session(self.db_path) as conn:
+            conn.execute("UPDATE order_confirmations SET used = 1 WHERE id = ?", (confirmation_id,))
+        with patch("app.agent.db_session", lambda: db_session(self.db_path)):
+            self.assertEqual(_load_pending_confirmation(user_id), "")
+
+        preview = preview_order(self.u_veg, db_path=self.db_path)
+        expired_id: str = str(preview["confirmation_id"])
+        with db_session(self.db_path) as conn:
+            conn.execute(
+                "UPDATE order_confirmations SET expires_at = ? WHERE id = ?",
+                (time.time() - 1, expired_id),
+            )
+        with patch("app.agent.db_session", lambda: db_session(self.db_path)):
+            self.assertEqual(_load_pending_confirmation(user_id), "")
 
 
 class AgentCompactionTests(unittest.TestCase):
