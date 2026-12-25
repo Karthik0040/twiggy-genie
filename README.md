@@ -5,6 +5,10 @@ server, and a web chat agent that uses the MCP tools to search menus and manage
 orders. The sample dataset contains 120 restaurants, 3,000 dishes, and 40
 evaluation intents.
 
+## Live deployment
+
+[Twiggy Genie on Render](https://twiggy-genie-efzb.onrender.com)
+
 ## Setup
 
 Requirements: Python 3.10 or later.
@@ -145,8 +149,8 @@ these runs, so the estimate is not a record of actual provider billing.
 | Voice input/output, quick suggestions, safe bold rendering, live order-status SSE | Implemented; UI and SSE endpoint tested; mic/speech hardware behavior needs device check |
 | Diet/allergen checks, prompt-injection handling, and two-stage confirmation | Implemented in code; unit tests pass |
 | 25-intent evaluation | Two runs recorded at 24/25; intent 5 remains under retest |
-| Empty-cart "make it two" and full UI order-confirmation walkthrough | Manual verification pending |
-| Public live deployment and incognito-access check | Not verified; add the deployed URL before submission |
+| Empty-cart "make it two" and full UI order-confirmation walkthrough | Deployed UI shows preview -> "yes" -> successful order; empty-cart clarification not independently verified |
+| Public live deployment and incognito-access check | Live URL loads the login page in a fresh browser tab; incognito-specific access check not completed |
 
 ## AI usage log
 
